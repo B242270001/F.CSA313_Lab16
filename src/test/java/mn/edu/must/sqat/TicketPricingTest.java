@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * ЭХЛЭЛИЙН тестүүд — ангиудын ДУНДААС авсан "аюулгүй" утгууд.
@@ -13,10 +16,17 @@ import org.junit.jupiter.api.Test;
  * <p>Эдгээр бүгд ногоон. Гэхдээ Лаб 9, 11-ийн сургамжийг сана:
  * хамралт өндөр, тест ногоон байлаа гээд код зөв гэсэн үг БИШ.
  * Таны ажил: спецификациас ЗААГ утгын тестүүд нэмж зөрүүг илрүүлэх.</p>
+ *
+ * <p>Доод хэсэгт test-design.md-ийн төлөвлөгөөний (T1-T24) спецификацид
+ * суурилсан EP/BVA тестүүд нэмэгдсэн.</p>
  */
 class TicketPricingTest {
 
     private final TicketPricing tp = new TicketPricing();
+
+    // ---------------------------------------------------------------
+    // Эхлэлийн 8 тест (регресс) — өөрчлөхгүй
+    // ---------------------------------------------------------------
 
     @Test
     @DisplayName("basePrice: багачууд (3 нас) үнэгүй")
@@ -66,5 +76,80 @@ class TicketPricingTest {
     @DisplayName("finalPrice: 10 хүний бүлэг, энгийн өдөр 8500")
     void groupDiscountWeekday() {
         assertEquals(8500, tp.finalPrice(30, false, 10));
+    }
+
+    // ---------------------------------------------------------------
+    // Спецификацид суурилсан BVA тестүүд (test-design.md, T1-T24)
+    // ---------------------------------------------------------------
+
+    @ParameterizedTest(name = "T2-T9: basePrice({0}) = {1}")
+    @DisplayName("basePrice: ангийн зааг бүрийн хоёр тал (BVA)")
+    @CsvSource({
+        "0, 0",
+        "5, 0",
+        "6, 5000",
+        "17, 5000",
+        "18, 10000",
+        "64, 10000",
+        "65, 4000",
+        "120, 4000"
+    })
+    void basePriceAtBoundaries(int age, int expected) {
+        assertEquals(expected, tp.basePrice(age));
+    }
+
+    @ParameterizedTest(name = "T1, T10: basePrice({0}) exception")
+    @DisplayName("basePrice: хүчингүй насны зааг (-1, 121)")
+    @ValueSource(ints = {-1, 121, Integer.MIN_VALUE, Integer.MAX_VALUE})
+    void basePriceRejectsInvalidAge(int age) {
+        assertThrows(IllegalArgumentException.class, () -> tp.basePrice(age));
+    }
+
+    @ParameterizedTest(name = "T11, T12: finalPrice(30, false, {0}) exception")
+    @DisplayName("finalPrice: groupSize < 1 бол exception")
+    @ValueSource(ints = {0, -5})
+    void finalPriceRejectsInvalidGroupSize(int groupSize) {
+        assertThrows(IllegalArgumentException.class, () -> tp.finalPrice(30, false, groupSize));
+    }
+
+    @Test
+    @DisplayName("T24: finalPrice хүчингүй насанд basePrice-ийн exception дамжина")
+    void finalPriceRejectsInvalidAge() {
+        assertThrows(IllegalArgumentException.class, () -> tp.finalPrice(121, false, 1));
+    }
+
+    @ParameterizedTest(name = "T13-T15: finalPrice(30, false, {0}) = {1}")
+    @DisplayName("finalPrice: бүлгийн хөнгөлөлтийн зааг 9/10")
+    @CsvSource({
+        "1, 10000",
+        "9, 10000",
+        "10, 8500"
+    })
+    void groupDiscountAtBoundary(int groupSize, int expected) {
+        assertEquals(expected, tp.finalPrice(30, false, groupSize));
+    }
+
+    @ParameterizedTest(name = "T16-T19: finalPrice({0}, true, 1) = {1}")
+    @DisplayName("finalPrice: амралтын өдрийн нэмэгдэл яг 20%")
+    @CsvSource({
+        "30, 12000",
+        "12, 6000",
+        "70, 4800",
+        "3, 0"
+    })
+    void weekendSurchargeIsTwentyPercent(int age, int expected) {
+        assertEquals(expected, tp.finalPrice(age, true, 1));
+    }
+
+    @ParameterizedTest(name = "T20-T23: finalPrice({0}, {1}, {2}) = {3}")
+    @DisplayName("finalPrice: нэмэгдэл ба хөнгөлөлтийн хослол, насны заагтай")
+    @CsvSource({
+        "30, true, 10, 10200",
+        "70, true, 10, 4080",
+        "6, false, 10, 4250",
+        "65, false, 1, 4000"
+    })
+    void combinedSurchargeAndDiscount(int age, boolean weekend, int groupSize, int expected) {
+        assertEquals(expected, tp.finalPrice(age, weekend, groupSize));
     }
 }
