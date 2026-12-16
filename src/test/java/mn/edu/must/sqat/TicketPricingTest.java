@@ -152,4 +152,46 @@ class TicketPricingTest {
     void combinedSurchargeAndDiscount(int age, boolean weekend, int groupSize, int expected) {
         assertEquals(expected, tp.finalPrice(age, weekend, groupSize));
     }
+
+    // ---------------------------------------------------------------
+    // PR #2: property-based шинжүүд (нэмэлт даалгавар б).
+    // Хүчинтэй бүх нас (0-120) x weekend x groupSize (1-20)-ийг бүрэн гүйлгэнэ.
+    // ---------------------------------------------------------------
+
+    @Test
+    @DisplayName("Шинж: эцсийн үнэ хэзээ ч сөрөг биш")
+    void finalPriceIsNeverNegative() {
+        for (int age = 0; age <= 120; age++) {
+            for (int group = 1; group <= 20; group++) {
+                assertTrue(tp.finalPrice(age, false, group) >= 0, "age=" + age + ", group=" + group);
+                assertTrue(tp.finalPrice(age, true, group) >= 0, "age=" + age + ", group=" + group);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Шинж: бүлгийн хөнгөлөлттэй үнэ хөнгөлөлтгүйгээс их биш")
+    void groupPriceNeverExceedsSinglePrice() {
+        for (int age = 0; age <= 120; age++) {
+            for (int group = 10; group <= 20; group++) {
+                assertTrue(tp.finalPrice(age, false, group) <= tp.finalPrice(age, false, 1), "age=" + age);
+                assertTrue(tp.finalPrice(age, true, group) <= tp.finalPrice(age, true, 1), "age=" + age);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Шинж: эцсийн үнэ спецификацийн томьёотой бүх оролт дээр таарна")
+    void finalPriceMatchesSpecFormulaForAllValidInputs() {
+        for (int age = 0; age <= 120; age++) {
+            int base = tp.basePrice(age);
+            for (int group = 1; group <= 20; group++) {
+                int weekday = group >= 10 ? base * 85 / 100 : base;
+                int weekendBase = base * 120 / 100;
+                int weekend = group >= 10 ? weekendBase * 85 / 100 : weekendBase;
+                assertEquals(weekday, tp.finalPrice(age, false, group), "age=" + age + ", group=" + group);
+                assertEquals(weekend, tp.finalPrice(age, true, group), "age=" + age + ", group=" + group);
+            }
+        }
+    }
 }

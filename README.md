@@ -68,6 +68,58 @@ OS name: "linux", version: "6.18.33.2-microsoft-standard-wsl2", arch: "amd64", f
 Засварын дараах үр дүн (`results/mvn-verify-fixed.txt`): `Tests run: 34, Failures: 0`,
 Checkstyle 0 зөрчил, `All coverage checks have been met.`, `BUILD SUCCESS`.
 
+## PR #2: Mutation score (PIT)
+
+| Хэмжилт | Тест | Mutation score | Нотолгоо |
+|---------|-----:|----------------|----------|
+| Эхлэл (starter код, 8 тест) | 8 | Generated 31 mutations Killed 23 (74%) | `results/pit-start.txt` |
+| Өмнө (PR #1-ийн дараа) | 34 | Generated 31 mutations Killed 31 (100%) | `results/pit-before.txt` |
+| Дараа (PR #2) | 37 | Generated 31 mutations Killed 31 (100%) | `results/pit-after.txt` |
+
+PR #1-ийн дараа PIT ажиллуулахад амьд мутант үлдээгүй (`pit-before.txt`: 31/31).
+Даалгаварт зааснаар заагийн тестүүд сайн бол ийм байж болно. Шалтгааныг тайлбарлахын тулд
+starter код дээр амьд үлдсэн 8 мутантыг PIT-ийн XML тайлангаас гаргаж, аль тест алсныг тулгав:
+
+| # | Мутант (starter, `pit-start`) | Яагаад амьд байсан | Одоо аль тест алдаг |
+|---|-------------------------------|--------------------|---------------------|
+| 1 | `basePrice` мөр 33: `age < 0` → `age <= 0` (changed conditional boundary) | 0 насыг тестлээгүй | `basePriceAtBoundaries` (0 → 0) |
+| 2 | `basePrice` мөр 33: `age > 120` → `age >= 120` | 120 насыг тестлээгүй | `basePriceAtBoundaries` (120 → 4000) |
+| 3 | `basePrice` мөр 33: `age > 120` нөхцөлийг `false` болгосон | 121-ийг тестлээгүй | `basePriceRejectsInvalidAge` (121) |
+| 4 | `basePrice` мөр 36: `age <= 6` → `age < 6` (5/6 зааг) | 5, 6 насыг тестлээгүй | `basePriceAtBoundaries` (5, 6) |
+| 5 | `basePrice` мөр 39: `age <= 17` → `age < 17` | 17 насыг тестлээгүй | `basePriceAtBoundaries` (17 → 5000) |
+| 6 | `basePrice` мөр 42: `age > 65` → `age >= 65` | 65 насыг тестлээгүй | `basePriceAtBoundaries` (64, 65) |
+| 7 | `finalPrice` мөр 55: `price / 20` → `price * 20` | Сул assert (`>`) зөвхөн чиглэл шалгадаг | `weekendSurchargeIsTwentyPercent` (яг 12000) |
+| 8 | `finalPrice` мөр 57: `groupSize >= 10` → `true` | 1-9 хүний бүлгийг тестлээгүй | `groupDiscountAtBoundary` (9 → 10000) |
+
+8 амьд мутантын 6 нь заагийн мутант (changed conditional boundary / removed conditional) байсан.
+BVA-аар зааг бүрийн хоёр талыг тестэлсэн учир тэд бүгд үхсэн.
+
+PR #2-т нэмэлт даалгавар (б)-ийн хүрээнд 3 property-based тест нэмсэн. Эдгээр нь хүчинтэй бүх нас (0–120),
+weekend болон groupSize (1–20)-ийн бүх хослолыг бүрэн гүйлгэдэг:
+`finalPriceIsNeverNegative`, `groupPriceNeverExceedsSinglePrice`, `finalPriceMatchesSpecFormulaForAllValidInputs`.
+Mutation score 100% хэвээр байгаа ч сүүлчийн шинж нь спецификацийн томьёог бүх 4,840 оролт дээр
+шалгадаг. Иймээс ирээдүйд гарах аливаа регрессийг, түүний дотор ганц насан дээр гарах алдааг ч, барина.
+
+## Review
+
+PR #1-ийг [`review-checklist.md`](review-checklist.md)-ийн чиглэлүүдээр self-review хийж,
+PR дээр inline сэтгэгдэл бичсэн (Зөв байдал, Тестүүд, Уншигдах байдал).
+
+## Дүгнэлт
+
+Спецификацийн Javadoc-оос EP ангиуд, BVA зааг утгуудыг гаргаж тест бичсэнээр кодыг харалгүйгээр
+гурван алдааг илрүүлэв. BVA-ийн 5/6 ба 64/65 заагийн тестүүд хоёр off-by-one алдааг (`<= 6`, `> 65`),
+weekend ангийн хүлээгдэх үр дүнг яг тоогоор шалгасан тест 5%/20%-ийн тогтмолын алдааг барив.
+Starter-ын 8 тест ангиудын дунд утгуудыг (3, 12, 30, 70) л шалгасан тул юу ч олоогүй.
+Тэдний weekend тест зөвхөн «их байна» гэсэн сул assert ашигласан тул 5%-ийн нэмэгдэл ч тэнцэж гарсан.
+Эхлэлд мөрийн хамралт 100% байсан ч mutation score 74%, мөн кодонд 3 алдаа байсан.
+Хамралт нь мөр ажилласан эсэхийг л хэмждэг бол mutation score нь тест үр дүнг үнэхээр шалгаж байгаа эсэхийг хэмждэг.
+BVA тестүүд нэмэгдсэний дараа mutation score 74%-иас 100% болсон нь заагийн тест ба mutation testing хоёр
+бие биеэ баталдгийг харуулав.
+Бодит ажилд би энэ урсгалыг шаардлага/тикет бүрээс эхлээд EP/BVA хүснэгт гаргаж, тестээ кодоос өмнө бичиж,
+улаан тестээр алдааг баримтжуулаад, засвар бүрийг тусдаа commit, PR-аар хамгаалагдсан branch руу CI-гаар шалгуулж оруулна.
+Mutation testing-ийг шөнийн CI ажил болгон ажиллуулж, амьд мутант бүрийг тестийн сохор цэг гэж үзэн тест нэмнэ.
+
 ## Командууд
 
 ```bash
